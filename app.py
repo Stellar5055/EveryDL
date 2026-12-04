@@ -117,7 +117,7 @@ class EveryDL(App):
       overflow: hidden;
     }
     #pct {
-      width: 16;
+      width: 48;
       height: 1;
       text-align: right;
       text-style: bold;
@@ -163,6 +163,8 @@ class EveryDL(App):
     _progress_files: dict = {}
     _last_pct: float = 0.0
     _last_eta: str = "--:--"
+    _last_speed: str = ""
+    _last_done: str = ""
     _is_playlist = False
 
     BAR_WIDTH = 200
@@ -178,7 +180,7 @@ class EveryDL(App):
             screen_width = 0
         if not screen_width:
             return 60
-        return max(20, min(EveryDL.BAR_WIDTH, int(screen_width * 0.8) - 18))
+        return max(20, min(EveryDL.BAR_WIDTH, int(screen_width * 0.8) - 50))
 
     @staticmethod
     def _render_bar(percentage: float, width: int) -> str:
@@ -186,20 +188,34 @@ class EveryDL(App):
         filled = max(0, min(width, filled))
         return f"[cyan]{'█' * filled}[/][dim]{'░' * (width - filled)}[/]"
 
-    def _paint_bar(self, percentage: float, eta: str = "") -> None:
+    def _paint_bar(self, percentage: float, eta: str = "", speed: str = "", done: str = "") -> None:
         width = self._bar_width()
         self.query_one("#bar", Static).update(self._render_bar(percentage, width))
-        self.query_one("#pct", Static).update(self._render_pct(percentage, eta))
+        self.query_one("#pct", Static).update(self._render_pct(percentage, eta, speed, done))
         self._last_pct = percentage
         self._last_eta = eta
+        self._last_done = done
+        self._last_speed = speed
 
     @staticmethod
     def _clean(s: str) -> str:
         return re.sub(r"\x1b\[[0-9;]*m", "", s or "").strip()
 
     @staticmethod
-    def _render_pct(percentage: float, eta: str = "") -> str:
-        return f"{percentage:5.1f}% {EveryDL._clean(eta)}"
+    def _render_pct(percentage: float, eta: str = "", speed: str = "", done: str = "") -> str:
+        text = f"{percentage:5.1f}% {EveryDL._clean(eta)}"
+        if speed:
+            text += f" [{speed}]"
+        if done:
+            text += f" ({done})"
+        return text
+
+    @staticmethod
+    def _human_bytes(n: float) -> str:
+        for unit in ("B", "KiB", "MiB", "GiB"):
+            if n < 1024 or unit == "GiB":
+                return f"{n:.2f}{unit}"
+            n /= 1024
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -443,17 +459,26 @@ class EveryDL(App):
                 overall_done = sum(d for d, _ in self._progress_files.values())
                 overall_total = sum(t for _, t in self._progress_files.values())
                 percentage = overall_done / overall_total * 100 if overall_total else None
+                done_text = f"{self._human_bytes(overall_done)}/{self._human_bytes(overall_total)}"
+
             else:
                 try:
                     raw = self._clean(data.get("_percent_str", "0%")).replace("~", "").strip().strip("%")
                     percentage = float(raw)
                 except ValueError:
                     percentage = None
+                
+                downloaded_str = self._clean(data.get("_downloaded_bytes_str", ""))
+                done_text = f"{downloaded_str}/?" if downloaded_str else ""
+
+            speed = self._clean(data.get("_speed_str"))
+            if speed in ("", "Unknown B/s", "N/A", "Unknown"):
+                speed = ""
 
             if percentage is not None:
                 if percentage > 100:
                     percentage = 100
-                self._paint_bar(percentage, self._clean(data.get("_eta_str", "")))
+                self._paint_bar(percentage, self._clean(data.get("_eta_str", "")), speed, done_text)
 
                 if percentage - self._last_logged >= 5.0:
                     self._last_logged = percentage
@@ -461,7 +486,7 @@ class EveryDL(App):
                     eta = self._clean(data.get("_eta_str", ""))
 
                     self.query_one("#log", Log).write_line(
-                        f"Downloading: {percent} | Time Left: {eta}"
+                        f"Downloading: {percent} | Time Left: {eta} | Speed: {speed or '--'} | Size: {done_text or '--'}"
                     )
 
         elif data.get("status") == "playlist_item":
@@ -488,7 +513,7 @@ class EveryDL(App):
     def reset_interface(self, success: bool) -> None:
 
         if success:
-            self._paint_bar(100.0, "--:--")
+            self._paint_bar(100.0, "--:--", self._last_speed, self._last_done)
         else:
             self._progress_files = {}
             self._paint_bar(0.0, "--:--")
@@ -508,10 +533,9 @@ class EveryDL(App):
 
 
     def on_resize(self, event: events.Resize) -> None:
-        width = max(20, min(EveryDL.BAR_WIDTH, int(event.size.width * 0.8) - 18))
+        width = max(20, min(EveryDL.BAR_WIDTH, int(event.size.width * 0.8) - 50))
         self.query_one("#bar", Static).update(self._render_bar(self._last_pct, width))
-        self.query_one("#pct", Static).update(self._render_pct(self._last_pct, self._last_eta))
-
+        self.query_one("#pct", Static).update(self._render_pct(self._last_pct, self._last_eta, self._last_speed, self._last_done))
     BINDINGS = [
         ("q", "request_quit", "Quit")
     ]

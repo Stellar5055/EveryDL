@@ -23,7 +23,14 @@ def progress_hook(d):
     if d["status"] == "downloading":
         percent = re.sub(r"\x1b\[[0-9;]*m", "", d.get("_percent_str", "N/A")).strip()
         eta = re.sub(r"\x1b\[[0-9;]*m", "", d.get("_eta_str", "N/A")).strip()
-        print(f"\r{percent} | ETA: {eta}", end="", flush=True)
+        speed = re.sub(r"\x1b\[[0-9;]*m", "", d.get("_speed_str", "N/A")).strip()
+        downloaded = re.sub(r"\x1b\[[0-9;]*m", "", d.get("_downloaded_bytes_str", "")).strip()
+        total = re.sub(r"\x1b\[[0-9;]*m", "", d.get("_total_bytes_str", "") or d.get("_total_bytes_estimate_str", "")).strip()
+        size = f"{downloaded}/{total}" if downloaded and total else ""
+        line = f"\r{percent} | ETA: {eta} | Speed: {speed}"
+        if size:
+            line += f" | Size: {size}"
+        print(line, end="", flush=True)
 
     elif d["status"] == "finished":
         print("\nDownload Done")

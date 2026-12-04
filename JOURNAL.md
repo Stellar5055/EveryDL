@@ -72,3 +72,8 @@
 
 My last project was deflated due to overuse of AI, so this time i decided to code in python, a language i am more comfortable with. so this time, i used much less AI. most of the code by myself and ai for fixing small bugs, planning and guiding and some adjustments. i would like to be open about the usage of AI, thats why i exported [Full](<Agent Session - Full.json>) and [Readable](<Agent Session - Readable.md>). 
 
+
+## Day 5 - 4-12-26
+
+Was asked to do some more manual coding to keep AI coding under 30%, so first I added a speed and byte counter, speed just shows Mbps or Kbps and byte count says downloaded bytes/total bytes.
+
