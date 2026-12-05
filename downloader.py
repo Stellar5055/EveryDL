@@ -106,7 +106,7 @@ def get_opts(mode, hook=None, subs=False, chapters=False, thumbnail=False):
     if thumbnail:
         opts["writethumbnail"] = True
         postprocessors.append({
-            "key": "ConvertThumbnails",
+            "key": "FFmpegThumbnailsConvertor",
             "format": "jpg",
         })
         postprocessors.append({
