@@ -114,6 +114,7 @@ def get_opts(mode, hook=None, subs=False, chapters=False, thumbnail=False):
 
     if subs:
         opts["writesubtitles"] = True
+        opts["writeautomaticsub"] = True
         opts["subtitleslangs"] = ["en"]
         opts["subtitlesformat"] = "best"
         postprocessors.append({
@@ -329,7 +330,7 @@ def main():
     parser.add_argument("--720p", dest="s720p", action="store_true", help="Cap video at 720p")
     parser.add_argument("--1080p", dest="s1080p", action="store_true", help="Cap video at 1080p")
     parser.add_argument("--480p", dest="s480p", action="store_true", help="Cap video at 480p")
-    parser.add_argument("--subs", action="store_true", help="Embed English subtitles if available")
+    parser.add_argument("--subs", action="store_true", help="Embed English subtitles if available (manual + auto-generated)")
     parser.add_argument("--chapters", action="store_true", help="Embed chapters/metadata if available")
     parser.add_argument("--thumbnail", action="store_true", help="Embed thumbnail/cover art")
     parser.add_argument("--all", dest="all_videos", action="store_true", help="Download all playlist videos (capped)")

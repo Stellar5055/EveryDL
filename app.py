@@ -243,7 +243,7 @@ class EveryDL(App):
         )
 
         yield Horizontal(
-            Checkbox("Embed subtitles", False, id="subs"),
+            Checkbox("Embed subtitles (incl. auto)", False, id="subs"),
             Checkbox("Embed chapters", False, id="chapters"),
             Checkbox("Embed thumbnail", False, id="thumb"),
             id="toggles",
