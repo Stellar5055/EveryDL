@@ -1,7 +1,7 @@
 import asyncio, os, pyperclip, re, threading
 from textual import events
 from textual.app import ComposeResult, App
-from textual.widgets import Select, Log, Button, Input, Header, Footer, Static, Label
+from textual.widgets import Select, Log, Button, Input, Header, Footer, Static, Label, Checkbox
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from downloader import download, get_playlist_entries, download_selection, _paused, _skip
 from textual.screen import ModalScreen
@@ -157,6 +157,11 @@ class EveryDL(App):
       width: 80%;
       margin: 0 0 1 0;
     }
+    #toggles {
+    width: 80%;
+    height: auto;
+    margin: 0 0 1 0;
+    }
 """
 
     _last_logged: float = -10.0
@@ -170,10 +175,6 @@ class EveryDL(App):
     BAR_WIDTH = 200
 
     def _bar_width(self) -> int:
-        # Fit the bar into the current terminal instead of a fixed width.
-        # barrow is 80% of screen, minus the pct widget and margins.
-        # screen.size is used (not self.size) so the value is fresh
-        # even when App-level resize events don't fire.
         try:
             screen_width = self.screen.size.width
         except Exception:
@@ -231,11 +232,20 @@ class EveryDL(App):
         yield Select(
             [
                 ("Best available quality", "video"),
+                ("1080p quality", "1080p"),
                 ("720p quality", "720p"),
+                ("480p quality", "480p"),
                 ("Extract audio (MP3)", "audio"),
             ],
             value="video",
             id="mode",
+        )
+
+        yield Horizontal(
+            Checkbox("Embed subtitles", False, id="subs"),
+            Checkbox("Embed chapters", False, id="chapters"),
+            Checkbox("Embed thumbnail", False, id="thumb"),
+            id="toggles",
         )
 
         yield Horizontal(
@@ -322,6 +332,9 @@ class EveryDL(App):
 
         url = self.query_one("#url", Input).value.strip()
         mode = self.query_one("#mode", Select).value
+        subs = self.query_one("#subs", Checkbox).value
+        chapters = self.query_one("#chapters", Checkbox).value
+        thumbnail = self.query_one("#thumb", Checkbox).value
 
         log = self.query_one("#log", Log)
         button = self.query_one("#go", Button)
@@ -340,7 +353,7 @@ class EveryDL(App):
         log.write_line("")
         log.write_line("Getting things ready...")
         log.write_line(f"URL: {url}")
-        log.write_line(f"Selected format: {mode}")
+        log.write_line(f"Selected format: {mode} | subs={subs} chapters={chapters} thumbnail={thumbnail}")
         self._cancel_download.clear()
 
         _paused.clear()
@@ -355,11 +368,11 @@ class EveryDL(App):
         self.query_one("#skip", Button).disabled = True
 
         self._download_worker = self.run_worker(
-            self.do_download(url, mode),
+            self.do_download(url, mode, subs, chapters, thumbnail),
             exclusive=True,
         )
 
-    async def do_download(self, url: str, mode: str) -> None:
+    async def do_download(self, url: str, mode: str, subs: bool, chapters: bool, thumbnail: bool) -> None:
 
         def progress_hook(data):
             self.call_from_thread(
@@ -391,6 +404,9 @@ class EveryDL(App):
                     mode,
                     progress_hook,
                     self._cancel_download,
+                    subs,
+                    chapters,
+                    thumbnail,
                 )
 
             else:
@@ -419,6 +435,9 @@ class EveryDL(App):
                     indices,
                     entries,
                     self._cancel_download,
+                    subs,
+                    chapters,
+                    thumbnail,
                 )
 
             if self._cancel_download.is_set():

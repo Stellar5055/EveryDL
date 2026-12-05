@@ -51,7 +51,7 @@ def resolve_spotify(url):
     return f"ytsearch1:{query}"
 
 
-def get_opts(mode, hook=None):
+def get_opts(mode, hook=None, subs=False, chapters=False, thumbnail=False):
     opts = {
         "outtmpl": OUTTMPL,
         "progress_hooks": [hook or progress_hook],
@@ -60,14 +60,25 @@ def get_opts(mode, hook=None):
     }
     if getattr(sys, "frozen", False):
         opts["ffmpeg_location"] = getattr(sys, "_MEIPASS", "")
+
+    postprocessors = []
+    
     if mode == "audio":
+        opts["format"] = "bestaudio/best"
+        postprocessors.append({
+            "key": "FFmpegExtractAudio",
+            "preferredcodec": "mp3",
+            "preferredquality": "192",
+        })
+    elif mode == "1080p":
         opts.update({
-            "format": "bestaudio/best",
-            "postprocessors": [{
-                "key": "FFmpegExtractAudio",
-                "preferredcodec": "mp3",
-                "preferredquality": "192",
-            }],
+            "format": "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best",
+            "merge_output_format": "mp4",
+        })
+    elif mode == "480p":
+        opts.update({
+            "format": "bestvideo[height<=480]+bestaudio/best[height<=480]/best",
+            "merge_output_format": "mp4",
         })
     elif mode == "720p":
         opts.update({
@@ -79,9 +90,30 @@ def get_opts(mode, hook=None):
             "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
             "merge_output_format": "mp4",
         })
+
+    if subs:
+        opts["writesubtitles"] = True
+        opts["subtitleslangs"] = ["en"]
+        opts["subtitlesformat"] = "best"
+        postprocessors.append({
+            "key": "FFmpegEmbedSubtitle",
+        })
+    if chapters:
+        postprocessors.append({
+            "key": "FFmpegMetadata",
+            "add_chapters": True,
+        })
+    if thumbnail:
+        opts["writethumbnail"] = True
+        postprocessors.append({
+            "key": "EmbedThumbnail",
+        })
+    if postprocessors:
+        opts["postprocessors"] = postprocessors
+
     return opts
 
-def download(url, mode, hook=None, cancel_event=None):
+def download(url, mode, hook=None, cancel_event=None, subs=False, chapters=False, thumbnail=False):
     os.makedirs(DOWNLOAD_DIR, exist_ok=True)
     if is_spotify(url):
         try:
@@ -106,7 +138,7 @@ def download(url, mode, hook=None, cancel_event=None):
                 progress_hook(data)
                 
 
-        with yt_dlp.YoutubeDL(get_opts(mode, checked_hook)) as ydl:
+        with yt_dlp.YoutubeDL(get_opts(mode, checked_hook, subs, chapters, thumbnail)) as ydl:
             return ydl.download([url])
 
     except _SkipItem:
@@ -124,9 +156,6 @@ def is_spotify_playlist(url):
 
 
 def get_spotify_playlist_entries(url, limit=100):
-    # No API key. The public embed page server-renders its track rows as HTML:
-    # number, title, artist, duration per row. Same fallback as single tracks:
-    # each row becomes a YouTube search.
     parts = urllib.parse.urlparse(url).path.strip("/").split("/")
     kind, spotify_id = parts[0], parts[1]
     embed = f"https://open.spotify.com/embed/{kind}/{spotify_id}"
@@ -192,7 +221,7 @@ def _note(hook, data, text):
         print(text)
 
 
-def download_selection(url, mode, hook, indices, entries=None, cancel_event=None):
+def download_selection(url, mode, hook, indices, entries=None, cancel_event=None, subs=False, chapters=False, thumbnail=False):
 
     if entries is None:
         entries = get_playlist_entries(url)
@@ -227,11 +256,9 @@ def download_selection(url, mode, hook, indices, entries=None, cancel_event=None
 
         video_url = entry.get("url")
         if video_url and re.match(r"^[A-Za-z0-9_-]{11}$", video_url):
-            # Bare YouTube id from flat extraction; everything else
-            # (full URLs, ytsearch1:, scsearch:) passes through untouched.
             video_url = f"https://www.youtube.com/watch?v={video_url}"
 
-        result = download(video_url, mode, hook, cancel_event,)
+        result = download(video_url, mode, hook, cancel_event, subs, chapters, thumbnail)
 
         if cancel_event and cancel_event.is_set():
             return 1
@@ -262,6 +289,11 @@ def main():
     parser.add_argument("url", help="Video URL to download")
     parser.add_argument("--audio", action="store_true", help="Download as mp3 instead of mp4")
     parser.add_argument("--720p", dest="s720p", action="store_true", help="Cap video at 720p")
+    parser.add_argument("--1080p", dest="s1080p", action="store_true", help="Cap video at 1080p")
+    parser.add_argument("--480p", dest="s480p", action="store_true", help="Cap video at 480p")
+    parser.add_argument("--subs", action="store_true", help="Embed English subtitles if available")
+    parser.add_argument("--chapters", action="store_true", help="Embed chapters/metadata if available")
+    parser.add_argument("--thumbnail", action="store_true", help="Embed thumbnail/cover art")
     parser.add_argument("--all", dest="all_videos", action="store_true", help="Download all playlist videos (capped)")
     parser.add_argument("--pick", default=None, help='Playlist picks, e.g. "1,3,5"')
     args = parser.parse_args()
@@ -269,6 +301,10 @@ def main():
         mode = "audio"
     elif args.s720p:
         mode = "720p"
+    elif args.s1080p:
+        mode = "1080p"
+    elif args.s480p:
+        mode = "480p"
     else:
         mode = "video"
     if args.all_videos or args.pick:
@@ -289,8 +325,8 @@ def main():
                         indices.append(i)
                 except ValueError:
                     continue
-        return download_selection(args.url, mode, None, indices, entries)
-    return download(args.url, mode)
+        return download_selection(args.url, mode, None, indices, entries, None, args.subs, args.chapters, args.thumbnail)
+    return download(args.url, mode, None, None, args.subs, args.chapters, args.thumbnail)
 
 if __name__ == "__main__":
     main()    
