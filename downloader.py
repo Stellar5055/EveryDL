@@ -106,7 +106,12 @@ def get_opts(mode, hook=None, subs=False, chapters=False, thumbnail=False):
     if thumbnail:
         opts["writethumbnail"] = True
         postprocessors.append({
+            "key": "ConvertThumbnails",
+            "format": "jpg",
+        })
+        postprocessors.append({
             "key": "EmbedThumbnail",
+            "already_have_thumbnail": False,
         })
     if postprocessors:
         opts["postprocessors"] = postprocessors
@@ -119,7 +124,13 @@ def download(url, mode, hook=None, cancel_event=None, subs=False, chapters=False
         try:
             url = resolve_spotify(url)
         except Exception as e:
-            print(f"\nCould not read Spotify link: {e}")
+            err = str(e).strip() or e.__class__.__name__
+            if hook:
+                try:
+                    hook({"status": "error", "error": f"Spotify lookup failed: {err}"})
+                except Exception:
+                    pass
+            print(f"\nCould not read Spotify link: {err}")
             return 1
     try:
         def checked_hook(data):
@@ -144,7 +155,13 @@ def download(url, mode, hook=None, cancel_event=None, subs=False, chapters=False
     except _SkipItem:
         return 2
     except Exception as e:
-        print(f"\nDownload Failed: {e}")
+        err = str(e).strip() or e.__class__.__name__
+        if hook:
+            try:
+                hook({"status": "error", "error": err})
+            except Exception:
+                pass
+        print(f"\nDownload Failed: {err}")
         return 1
     
 

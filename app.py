@@ -170,6 +170,7 @@ class EveryDL(App):
     _last_eta: str = "--:--"
     _last_speed: str = ""
     _last_done: str = ""
+    _last_error: str = ""
     _is_playlist = False
 
     BAR_WIDTH = 200
@@ -381,6 +382,7 @@ class EveryDL(App):
 
         self._last_logged = -10.0
         self._progress_files = {}
+        self._last_error = ""
 
         try:
             entries = await asyncio.to_thread(
@@ -451,9 +453,13 @@ class EveryDL(App):
                 self.reset_interface(True)
 
             else:
+                detail = f" Error: {self._last_error}" if self._last_error else ""
                 self.query_one("#log", Log).write_line(
-                    "Download failed. Check URL or try again."
+                    f"Download failed.{detail}"
                 )
+                hint = self._hint_for_error(self._last_error)
+                if hint:
+                    self.query_one("#log", Log).write_line(hint)
                 self.reset_interface(False)
 
         except Exception as error:
@@ -528,6 +534,28 @@ class EveryDL(App):
             self.query_one("#log", Log).write_line(
                 "Download complete. Processing the file..."
             )
+
+        elif data.get("status") == "error":
+            err = str(data.get("error", "Unknown error")).strip()
+            self._last_error = err
+            self.query_one("#log", Log).write_line(f"Error: {err}")
+
+    @staticmethod
+    def _hint_for_error(err: str) -> str:
+        low = (err or "").lower()
+        if not low:
+            return "Check URL or try again."
+        if "ffmpeg" in low or "ffprobe" in low:
+            return "Hint: ffmpeg missing/failed. If running from source, install ffmpeg and add to PATH. Exe already bundles it."
+        if "thumbnail" in low or "webp" in low or "convertthumbnail" in low:
+            return "Hint: thumbnail embed failed. Retry with Embed thumbnail OFF."
+        if "subtitle" in low:
+            return "Hint: subtitle embed failed. Retry with Embed subtitles OFF (video may have no EN subs)."
+        if "sign in" in low or "login" in low or "private" in low or "age" in low:
+            return "Hint: video needs login/private. That needs cookies.txt (not added yet)."
+        if "cancelled" in low or "cancel" in low:
+            return ""
+        return "Check URL or try again."
 
     def reset_interface(self, success: bool) -> None:
 

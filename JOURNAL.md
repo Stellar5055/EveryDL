@@ -77,3 +77,6 @@ My last project was deflated due to overuse of AI, so this time i decided to cod
 
 Was asked to do some more manual coding to keep AI coding under 30%, so first I added a speed and byte counter, speed just shows Mbps or Kbps and byte count says downloaded bytes/total bytes.
 
+## Day 6
+
+On day 5 night and now, i finished making a feature to embed subtitles, chapters and thumbnail, as an option, and by evening only i got it fully working.
