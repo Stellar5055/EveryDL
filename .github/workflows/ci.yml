@@ -60,9 +60,10 @@ jobs:
                 Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile "$env:RUNNER_TEMP\ffmpeg.zip"
                 Expand-Archive -Path "$env:RUNNER_TEMP\ffmpeg.zip" -DestinationPath "$env:RUNNER_TEMP\ff"
                 Copy-Item (Get-ChildItem "$env:RUNNER_TEMP\ff" -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName -Destination ".\ffmpeg.exe"
+                Copy-Item (Get-ChildItem "$env:RUNNER_TEMP\ff" -Recurse -Filter ffprobe.exe | Select-Object -First 1).FullName -Destination ".\ffprobe.exe"
 
             - name: Build exe
-              run: python -m PyInstaller --onefile --name EveryDL --console --exclude-module tkinter --exclude-module unittest --exclude-module pydoc --exclude-module test --add-binary "ffmpeg.exe;." --icon EveryDL.ico app.py
+              run: python -m PyInstaller --onefile --name EveryDL --console --exclude-module tkinter --exclude-module unittest --exclude-module pydoc --exclude-module test --add-binary "ffmpeg.exe;." --add-binary "ffprobe.exe;." --icon EveryDL.ico app.py
 
             - name: Resolve target release
               id: rel

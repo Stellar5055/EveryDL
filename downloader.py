@@ -16,6 +16,26 @@ OUTTMPL = os.path.join(DOWNLOAD_DIR, "%(title)s.%(ext)s")
 _paused = threading.Event()
 _skip = threading.Event()
 
+def _strip_ansi(s: str) -> str:
+    return re.sub(r"\x1b\[[0-9;]*m", "", s or "").strip()
+
+def _ffmpeg_dir():
+    # Frozen exe: _MEIPASS holds bundled ffmpeg.exe + ffprobe.exe.
+    if getattr(sys, "frozen", False):
+        base = getattr(sys, "_MEIPASS", "")
+        if base:
+            return base
+        return None
+    # Dev: look next to downloader.py, then cwd. Repo root has
+    # ffmpeg.exe/ffprobe.exe (gitignored) so PATH setup is not needed.
+    for d in (os.path.dirname(os.path.abspath(__file__)), os.getcwd()):
+        try:
+            if os.path.exists(os.path.join(d, "ffmpeg.exe")):
+                return d
+        except Exception:
+            continue
+    return None
+
 class _SkipItem(Exception):
     pass
 
@@ -58,8 +78,9 @@ def get_opts(mode, hook=None, subs=False, chapters=False, thumbnail=False):
         "noprogress": True,
         "noplaylist": True,
     }
-    if getattr(sys, "frozen", False):
-        opts["ffmpeg_location"] = getattr(sys, "_MEIPASS", "")
+    _ffdir = _ffmpeg_dir()
+    if _ffdir:
+        opts["ffmpeg_location"] = _ffdir
 
     postprocessors = []
     
@@ -124,7 +145,7 @@ def download(url, mode, hook=None, cancel_event=None, subs=False, chapters=False
         try:
             url = resolve_spotify(url)
         except Exception as e:
-            err = str(e).strip() or e.__class__.__name__
+            err = _strip_ansi(str(e)) or e.__class__.__name__
             if hook:
                 try:
                     hook({"status": "error", "error": f"Spotify lookup failed: {err}"})
@@ -155,7 +176,7 @@ def download(url, mode, hook=None, cancel_event=None, subs=False, chapters=False
     except _SkipItem:
         return 2
     except Exception as e:
-        err = str(e).strip() or e.__class__.__name__
+        err = _strip_ansi(str(e)) or e.__class__.__name__
         if hook:
             try:
                 hook({"status": "error", "error": err})

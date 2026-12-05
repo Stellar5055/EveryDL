@@ -536,7 +536,9 @@ class EveryDL(App):
             )
 
         elif data.get("status") == "error":
-            err = str(data.get("error", "Unknown error")).strip()
+            err = EveryDL._clean(str(data.get("error", "Unknown error")))
+            if not err:
+                err = "Unknown error"
             self._last_error = err
             self.query_one("#log", Log).write_line(f"Error: {err}")
 
