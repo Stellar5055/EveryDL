@@ -80,3 +80,5 @@ Was asked to do some more manual coding to keep AI coding under 30%, so first I 
 ## Day 6
 
 On day 5 night and now, i finished making a feature to embed subtitles, chapters and thumbnail, as an option, and by evening only i got it fully working.
+
+Then i took some time debugging an error and at the end, turnes out i just forgot to bundle ffprobe, so fixed that also. this i took help of agent

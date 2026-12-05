@@ -162,6 +162,12 @@ class EveryDL(App):
     height: auto;
     margin: 0 0 1 0;
     }
+    #logactions {
+    width: 80%;
+    height: auto;
+    margin: 0 0 1 0;
+    align: center middle;
+    }
 """
 
     _last_logged: float = -10.0
@@ -263,6 +269,12 @@ class EveryDL(App):
         yield Log(id="log")
 
         yield Horizontal(
+            Button("Copy Log", id="copylog"),
+            Button("Clear Log", id="clearlog"),
+            id="logactions"
+        )
+
+        yield Horizontal(
             Button("Pause", id="pause", disabled=True),
             Button("Stop", id="stop", disabled=True),
             Button("Skip", id="skip", disabled=True),
@@ -288,6 +300,23 @@ class EveryDL(App):
             else:
                 log.write_line("Clipboard empty")
 
+            return
+
+        if event.button.id == "copylog":
+            try:
+                text = "\n".join(s.text for s in log.lines)
+                if not text.strip():
+                    log.write_line("Log empty, nothing to copy")
+                else:
+                    pyperclip.copy(text)
+                    log.write_line(f"Log copied ({len(log.lines)} lines)")
+            except Exception as e:
+                log.write_line(f"Failed to copy log: {e}")
+            return
+
+        if event.button.id == "clearlog":
+            log.clear()
+            log.write_line("Log cleared")
             return
 
         if event.button.id == "quit":
