@@ -7,10 +7,15 @@ from downloader import download, get_playlist_entries, download_selection, _paus
 from textual.screen import ModalScreen
 
 class PlaylistModal(ModalScreen):
+    BINDINGS = [("escape", "close", "Close")]
+
     def __init__(self, entries, title=None):
         super().__init__()
         self.entries = entries
         self.title_text = title or f"Playlist: {len(entries)} videos"
+
+    def action_close(self):
+        self.dismiss(None)
 
     def compose(self):
         listing = "\n".join(
@@ -34,6 +39,7 @@ class PlaylistModal(ModalScreen):
 
             yield Button("Download selected", id="selected")
             yield Button("Cancel", id="cancel")
+            yield Button("Close", id="close")
 
     def on_button_pressed(self, event):
         if event.button.id == "first":
@@ -60,6 +66,8 @@ class PlaylistModal(ModalScreen):
             else:
                 self.dismiss("invalid")
         elif event.button.id == "cancel":
+            self.dismiss(None)
+        elif event.button.id == "close":
             self.dismiss(None)
 
 class EveryDL(App):
