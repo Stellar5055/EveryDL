@@ -3,13 +3,14 @@ from textual import events
 from textual.app import ComposeResult, App
 from textual.widgets import Select, Log, Button, Input, Header, Footer, Static, Label, Checkbox
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from downloader import download, get_playlist_entries, download_selection, _paused, _skip
+from downloader import download, get_playlist_entries, download_selection, _paused, _skip, search_entries, is_url
 from textual.screen import ModalScreen
 
 class PlaylistModal(ModalScreen):
-    def __init__(self, entries):
+    def __init__(self, entries, title=None):
         super().__init__()
         self.entries = entries
+        self.title_text = title or f"Playlist: {len(entries)} videos"
 
     def compose(self):
         listing = "\n".join(
@@ -18,9 +19,7 @@ class PlaylistModal(ModalScreen):
         )
 
         with Vertical(id="dialog"):
-            yield Label(
-                f"Playlist: {len(self.entries)} videos", id="dlg-title"
-            )
+            yield Label(self.title_text, id="dlg-title")
 
             with VerticalScroll(id="dlg-list"):
                 yield Label(listing, id="dlg-items")
@@ -231,7 +230,7 @@ class EveryDL(App):
         yield Static("[bold white]Every[/][bold purple]DL[/]", id="hero")
 
         yield Horizontal(
-            Input(placeholder="Paste a URL...", id="url"),
+            Input(placeholder="Paste a URL or type to search...", id="url"),
             Button("Paste", id="paste"),
             id="row"
         )
@@ -414,9 +413,12 @@ class EveryDL(App):
         self._last_error = ""
 
         try:
-            entries = await asyncio.to_thread(
-                get_playlist_entries, url
-            )
+            searching = not is_url(url)
+            if searching:
+                self.query_one("#log", Log).write_line(f"Searching for: {url}")
+                entries = await asyncio.to_thread(search_entries, url, 5)
+            else:
+                entries = await asyncio.to_thread(get_playlist_entries, url)
 
             if self._cancel_download.is_set():
                 self.query_one("#log", Log).write_line("Download stopped.")
@@ -424,6 +426,11 @@ class EveryDL(App):
                 return
             
             if not entries:
+                if searching:
+                    self.query_one("#log", Log).write_line("No results found.")
+                    self.reset_interface(False)
+                    return
+                
                 self.query_one("#log", Log).write_line(
                     "Not a playlist or empty playlist. "
                     "Starting single download..."
@@ -441,10 +448,9 @@ class EveryDL(App):
                 )
 
             else:
-                # Show the playlist selection modal.
+                title = f"Found {len(entries)} result(s)" if searching else None
                 indices = await self.push_screen_wait(
-                    PlaylistModal(entries)
-                )
+                    PlaylistModal(entries, title)                )
 
                 if indices == "invalid":
                     self.query_one("#log", Log).write_line("No valid video numbers selected")

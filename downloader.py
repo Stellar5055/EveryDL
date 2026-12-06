@@ -58,6 +58,20 @@ def progress_hook(d):
 def is_spotify(url):
     return "open.spotify.com" in url
 
+def is_url(text):
+    t = text.strip().lower()
+    if "://" in t or t.startswith("www.") or "open.spotify.com" in t:
+        return True
+    # Bare domains without scheme (youtube.com/watch, youtu.be/..., etc.)
+    for dom in ("youtube.com", "youtu.be", "tiktok.com", "instagram.com",
+                "soundcloud.com", "x.com", "twitter.com", "facebook.com",
+                "twitch.tv", "vimeo.com"):
+        if dom in t and ("/" in t or t == dom):
+            return True
+    # Generic domain-like paste (example.com/abc) — has dot + slash, no spaces.
+    if " " not in t and "." in t and "/" in t:
+        return True
+    return False
 
 def resolve_spotify(url):
     # No DRM bypass. Get public title via oEmbed, then search YouTube.
@@ -250,6 +264,32 @@ def get_playlist_entries(url):
     except Exception:
         return None   
 
+def search_entries(query, limit=5):
+    try:
+        opts = {
+            "extract_flat": True,
+            "skip_download": True,
+            "quiet": True,
+        }
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(f"ytsearch{limit}:{query}", download=False)
+
+        entries = info.get("entries")
+
+        if not entries:
+            return None
+
+        return [
+            {
+                "title": entry.get("title", "Unknown title"),
+                "url": entry.get("url") or entry.get("webpage_url"),
+            }
+            for entry in entries
+            if entry
+        ]
+    except Exception:
+        return None
+
 def _note(hook, data, text):
     if hook:
         try:
@@ -323,9 +363,21 @@ def download_selection(url, mode, hook, indices, entries=None, cancel_event=None
         return 1
     return 0
 
+def _parse_pick(pick, count):
+    indices = []
+    for item in pick.split(","):
+        try:
+            i = int(item.strip()) - 1
+            if 0 <= i < count and i not in indices:
+                indices.append(i)
+        except ValueError:
+                continue
+    return indices
+
+
 def main():
     parser = argparse.ArgumentParser(description="EveryDL engine test")
-    parser.add_argument("url", help="Video URL to download")
+    parser.add_argument("url", help="Video URL to download, or a search query")
     parser.add_argument("--audio", action="store_true", help="Download as mp3 instead of mp4")
     parser.add_argument("--720p", dest="s720p", action="store_true", help="Cap video at 720p")
     parser.add_argument("--1080p", dest="s1080p", action="store_true", help="Cap video at 1080p")
@@ -346,6 +398,17 @@ def main():
         mode = "480p"
     else:
         mode = "video"
+
+    if not is_url(args.url):
+        entries = search_entries(args.url)
+        if not entries:
+            print("No results found.")
+            return 1
+        for n, e in enumerate(entries, start=1):
+            print(f"{n}. {e.get('title', 'Unknown title')}")
+        indices = _parse_pick(args.pick, len(entries)) if args.pick else [0]
+        return download_selection(args.url, mode, None, indices, entries, None, args.subs, args.chapters, args.thumbnail)
+
     if args.all_videos or args.pick:
         entries = get_playlist_entries(args.url)
         if not entries:
@@ -356,14 +419,7 @@ def main():
         if args.all_videos:
             indices = list(range(len(entries)))
         else:
-            indices = []
-            for item in args.pick.split(","):
-                try:
-                    i = int(item.strip()) - 1
-                    if 0 <= i < len(entries) and i not in indices:
-                        indices.append(i)
-                except ValueError:
-                    continue
+            indices = _parse_pick(args.pick, len(entries))
         return download_selection(args.url, mode, None, indices, entries, None, args.subs, args.chapters, args.thumbnail)
     return download(args.url, mode, None, None, args.subs, args.chapters, args.thumbnail)
 
